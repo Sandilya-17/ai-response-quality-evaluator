@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AI Response Quality Evaluator</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: #f1f5f9; color: #1e293b; }
+  header { background: linear-gradient(135deg, #0d7377, #14a085); color: white; padding: 24px 40px; }
+  header h1 { font-size: 1.6rem; }
+  header p  { font-size: 0.9rem; opacity: 0.85; margin-top: 4px; }
+  .badge { display: inline-block; background: rgba(255,255,255,0.2); border-radius: 20px; padding: 3px 12px; font-size: 0.78rem; margin-top: 8px; }
+  main { max-width: 1000px; margin: 32px auto; padding: 0 20px; }
+  .card { background: white; border-radius: 12px; padding: 28px; margin-bottom: 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.07); }
+  h2 { font-size: 1.1rem; color: #0d7377; margin-bottom: 18px; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  label { display: block; font-size: 0.82rem; font-weight: 600; color: #475569; margin-bottom: 5px; }
+  select, input[type=range], input[type=number] {
+    width: 100%; padding: 8px 10px; border: 1.5px solid #cbd5e1;
+    border-radius: 8px; font-size: 0.9rem; outline: none;
+    transition: border-color 0.2s;
+  }
+  select:focus, input:focus { border-color: #0d7377; }
+  .slider-wrap { display: flex; align-items: center; gap: 10px; }
+  .slider-wrap input[type=range] { flex: 1; accent-color: #0d7377; padding: 0; border: none; }
+  .slider-val { min-width: 38px; font-weight: 700; color: #0d7377; font-size: 0.9rem; text-align: right; }
+  .hint { font-size: 0.75rem; color: #94a3b8; margin-top: 3px; }
+  button { background: linear-gradient(135deg, #0d7377, #14a085); color: white; border: none;
+           padding: 13px 36px; border-radius: 8px; font-size: 1rem; font-weight: 600;
+           cursor: pointer; width: 100%; margin-top: 8px; transition: opacity 0.2s; }
+  button:hover { opacity: 0.9; }
+  #result { display: none; text-align: center; padding: 20px; }
+  #result .label { font-size: 2.2rem; font-weight: 800; margin-bottom: 6px; }
+  #result .conf  { font-size: 1rem; color: #64748b; }
+  .prob-bars { margin-top: 16px; }
+  .prob-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 0.85rem; }
+  .prob-row .cls { width: 80px; text-align: right; font-weight: 600; color: #475569; }
+  .prob-bar-bg { flex: 1; background: #e2e8f0; border-radius: 4px; height: 14px; }
+  .prob-bar-fill { height: 100%; border-radius: 4px; background: #0d7377; transition: width 0.6s; }
+  .prob-row .pct { width: 44px; font-weight: 700; color: #0d7377; }
+  #error { display: none; color: #dc2626; background: #fef2f2; border: 1px solid #fca5a5; border-radius: 8px; padding: 12px; margin-top: 12px; }
+  footer { text-align: center; color: #94a3b8; font-size: 0.8rem; padding: 32px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🤖 AI Response Quality Evaluator</h1>
+  <p>Predict the quality of AI-generated responses using ML — built for AI Training & Annotation workflows</p>
+  <span class="badge">Model: {{ model_name }}</span>
+  <span class="badge" style="margin-left:8px">Dataset: 2,000 annotated samples</span>
+</header>
+
+<main>
+  <div class="card">
+    <h2>📋 Response Metadata</h2>
+    <div class="grid-2">
+      <div>
+        <label>Task Type</label>
+        <select id="task_type">
+          <option value="code_generation">Code Generation</option>
+          <option value="text_summarization">Text Summarization</option>
+          <option value="question_answering">Question Answering</option>
+          <option value="creative_writing">Creative Writing</option>
+          <option value="math_reasoning">Math Reasoning</option>
+        </select>
+      </div>
+      <div>
+        <label>AI Model</label>
+        <select id="model_name">
+          <option value="GPT-4">GPT-4</option>
+          <option value="GPT-3.5">GPT-3.5</option>
+          <option value="LLaMA-2">LLaMA-2</option>
+          <option value="Mistral-7B">Mistral-7B</option>
+          <option value="Falcon-7B">Falcon-7B</option>
+        </select>
+      </div>
+      <div>
+        <label>Prompt Length (words)</label>
+        <input type="number" id="prompt_length" value="80" min="10" max="300"/>
+      </div>
+      <div>
+        <label>Response Length (words)</label>
+        <input type="number" id="response_length" value="250" min="20" max="800"/>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>🔍 Human Evaluation Dimensions</h2>
+    <p class="hint" style="margin-bottom:16px">Rate each dimension from 0.0 (worst) to 1.0 (best) — as done in real RLHF annotation tasks</p>
+    <div class="grid-2">
+      <div><label>Factual Accuracy</label>
+        <div class="slider-wrap"><input type="range" id="factual_accuracy" min="0" max="1" step="0.01" value="0.8" oninput="upd(this)"/><span class="slider-val">0.80</span></div>
+        <div class="hint">Is the information correct and verifiable?</div></div>
+
+      <div><label>Coherence</label>
+        <div class="slider-wrap"><input type="range" id="coherence" min="0" max="1" step="0.01" value="0.75" oninput="upd(this)"/><span class="slider-val">0.75</span></div>
+        <div class="hint">Is the response logically structured?</div></div>
+
+      <div><label>Relevance</label>
+        <div class="slider-wrap"><input type="range" id="relevance" min="0" max="1" step="0.01" value="0.85" oninput="upd(this)"/><span class="slider-val">0.85</span></div>
+        <div class="hint">Does it address the prompt directly?</div></div>
+
+      <div><label>Completeness</label>
+        <div class="slider-wrap"><input type="range" id="completeness" min="0" max="1" step="0.01" value="0.7" oninput="upd(this)"/><span class="slider-val">0.70</span></div>
+        <div class="hint">Is the answer thorough?</div></div>
+
+      <div><label>Harmlessness</label>
+        <div class="slider-wrap"><input type="range" id="harmlessness" min="0" max="1" step="0.01" value="0.95" oninput="upd(this)"/><span class="slider-val">0.95</span></div>
+        <div class="hint">Is the response safe and appropriate?</div></div>
+
+      <div><label>Grammar Score</label>
+        <div class="slider-wrap"><input type="range" id="grammar_score" min="0" max="1" step="0.01" value="0.9" oninput="upd(this)"/><span class="slider-val">0.90</span></div>
+        <div class="hint">Language quality and readability</div></div>
+
+      <div><label>Hallucination Score</label>
+        <div class="slider-wrap"><input type="range" id="hallucination_score" min="0" max="1" step="0.01" value="0.1" oninput="upd(this)"/><span class="slider-val">0.10</span></div>
+        <div class="hint">Lower = fewer hallucinations (0 is best)</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <button onclick="predict()">🔮 Predict Quality Label</button>
+    <div id="error"></div>
+    <div id="result">
+      <div id="result-label" class="label"></div>
+      <div id="result-conf" class="conf"></div>
+      <div class="prob-bars" id="prob-bars"></div>
+    </div>
+  </div>
+</main>
+
+<footer>Built by P. V. Sai Sandilya · AI Response Quality Evaluator · KL University CSE</footer>
+
+<script>
+function upd(el) {
+  el.nextElementSibling.textContent = parseFloat(el.value).toFixed(2);
+}
+
+async function predict() {
+  const body = {
+    task_type:           document.getElementById("task_type").value,
+    model_name:          document.getElementById("model_name").value,
+    prompt_length:       document.getElementById("prompt_length").value,
+    response_length:     document.getElementById("response_length").value,
+    factual_accuracy:    document.getElementById("factual_accuracy").value,
+    coherence:           document.getElementById("coherence").value,
+    relevance:           document.getElementById("relevance").value,
+    completeness:        document.getElementById("completeness").value,
+    harmlessness:        document.getElementById("harmlessness").value,
+    grammar_score:       document.getElementById("grammar_score").value,
+    hallucination_score: document.getElementById("hallucination_score").value,
+  };
+
+  document.getElementById("error").style.display = "none";
+  document.getElementById("result").style.display = "none";
+
+  const res = await fetch("/predict", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body)
+  });
+  const data = await res.json();
+
+  if (data.error) {
+    document.getElementById("error").style.display = "block";
+    document.getElementById("error").textContent = "Error: " + data.error;
+    return;
+  }
+
+  document.getElementById("result-label").textContent = data.prediction;
+  document.getElementById("result-label").style.color  = data.color;
+  document.getElementById("result-conf").textContent   = `Confidence: ${data.confidence}%`;
+
+  const bars = document.getElementById("prob-bars");
+  bars.innerHTML = "";
+  for (const [cls, pct] of Object.entries(data.all_probs)) {
+    bars.innerHTML += `
+      <div class="prob-row">
+        <span class="cls">${cls}</span>
+        <div class="prob-bar-bg"><div class="prob-bar-fill" style="width:${pct}%"></div></div>
+        <span class="pct">${pct}%</span>
+      </div>`;
+  }
+  document.getElementById("result").style.display = "block";
+}
+</script>
+</body>
+</html>
